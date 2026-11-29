@@ -54,16 +54,14 @@
         Pharmacy Management Login
     </p>
 
-    {% if form.errors %}
-        <p class="error">
-            Invalid username or password.
-        </p>
-    {% endif %}
+    {% for error in form.non_field_errors %}
+        <p class="error">{{ error }}</p>
+    {% endfor %}
 
     <form method="post">
         {% csrf_token %}
 
-        <label for="id_username">Username</label>
+        <label for="id_username">Role</label>
         {{ form.username }}
 
         <label for="id_password">Password</label>
