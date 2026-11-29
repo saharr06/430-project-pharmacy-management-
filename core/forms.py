@@ -113,3 +113,15 @@ class SettingForm(forms.ModelForm):
     class Meta:
         model = PharmacySetting
         fields = ["expiry_warning_days"]
+
+
+class MedicationPriceForm(forms.ModelForm):
+    class Meta:
+        model = Medication
+        fields = ["price"]
+
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price < 0:
+            raise forms.ValidationError("Price cannot be negative.")
+        return price

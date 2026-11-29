@@ -3,7 +3,7 @@ from django.db import transaction
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from .forms import MedicationForm, StockEntryForm, PatientForm, AllergyForm, SettingForm
+from .forms import MedicationForm, MedicationPriceForm, StockEntryForm, PatientForm, AllergyForm, SettingForm
 from .models import Medication, StockEntry, Patient, Allergy, Sale, SaleLine, QueueTicket, PharmacySetting
 from .services.stock import low_stock_medications
 from .permissions import role_required
@@ -44,7 +44,7 @@ def medication_list(request):
         }
     )
 
-@role_required("Manager")
+@role_required("Manager", "Pharmacist")
 def medication_create(request):
     form = MedicationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -91,6 +91,21 @@ def medication_edit(request, pk):
         messages.success(request, "Medication updated successfully.")
         return redirect("medication_list")
     return render(request, "core/medication_form.html", {"form": form, "heading": "Edit medication"})
+
+@role_required("Manager", "Pharmacist")
+def medication_edit_price(request, pk):
+    medication = get_object_or_404(Medication, pk=pk)
+    form = MedicationPriceForm(request.POST or None, instance=medication)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Price for {medication.name} updated.")
+        return redirect("medication_list")
+    return render(request, "core/generic_form.html", {
+        "form": form,
+        "heading": f"Edit price — {medication.name}",
+        "back_url": "medication_list",
+    })
+
 
 @role_required("Manager")
 def medication_delete(request, pk):
@@ -161,7 +176,7 @@ from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-@role_required("Manager", "Pharmacist", "Receptionist")
+@role_required("Manager", "Receptionist")
 def patients(request):
     query = request.GET.get("q", "").strip()
     items = Patient.objects.all().order_by("full_name")
@@ -172,7 +187,7 @@ def patients(request):
         items = items.filter(criteria)
     return render(request, "core/patients.html", {"patients": items, "query": query})
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def patient_edit(request, pk=None):
     patient = get_object_or_404(Patient, pk=pk) if pk else None
     form = PatientForm(request.POST or None, instance=patient)
@@ -182,12 +197,12 @@ def patient_edit(request, pk=None):
         return redirect("patient_detail", pk=patient.pk)
     return render(request, "core/generic_form.html", {"form": form, "heading": "Edit patient" if patient else "Add patient", "back_url": "patients"})
 
-@role_required("Manager", "Pharmacist", "Receptionist")
+@role_required("Manager", "Receptionist")
 def patient_detail(request, pk):
     patient = get_object_or_404(Patient, pk=pk)
     return render(request, "core/patient_detail.html", {"patient": patient, "allergies": patient.allergies.all(), "sales": patient.sales.prefetch_related("lines__medication")})
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def allergy_edit(request, patient_pk, pk=None):
     patient = get_object_or_404(Patient, pk=patient_pk)
     allergy = get_object_or_404(Allergy, pk=pk, patient=patient) if pk else None
@@ -202,17 +217,17 @@ def allergy_edit(request, patient_pk, pk=None):
 
 
 @require_POST
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def allergy_delete(request, patient_pk, pk):
     allergy = get_object_or_404(Allergy, pk=pk, patient_id=patient_pk)
     allergy.delete()
     return redirect("patient_detail", pk=patient_pk)
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def sale_list(request):
     return render(request, "core/sales.html", {"sales": Sale.objects.select_related("patient").all()[:100]})
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def sale_create(request):
     patients_list = Patient.objects.order_by("full_name")
     meds = Medication.objects.order_by("name")
@@ -269,7 +284,7 @@ def sale_create(request):
             messages.error(request, str(exc))
     return render(request, "core/sale_form.html", {"patients": patients_list, "medications": meds})
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def sale_detail(request, pk):
     sale = get_object_or_404(Sale.objects.select_related("patient").prefetch_related("lines__medication"), pk=pk)
     return render(request, "core/sale_detail.html", {"sale": sale})
@@ -288,7 +303,7 @@ def queue_take(request):
     messages.success(request, f"Your queue number is {ticket.number}.")
     return redirect("queue_page")
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 @require_POST
 def queue_next(request):
     with transaction.atomic():
@@ -301,7 +316,7 @@ def queue_next(request):
 
 
 @require_POST
-@role_required("Manager", "Pharmacist")
+@role_required("Manager", "Receptionist")
 def queue_skip(request):
     QueueTicket.objects.filter(status="called").update(status="skipped")
     return redirect("queue_page")
@@ -311,7 +326,7 @@ def queue_display(request):
     current = QueueTicket.objects.filter(status="called").order_by("-number").first()
     return render(request, "core/queue_display.html", {"current": current})
 
-@role_required("Manager", "Pharmacist")
+@role_required("Manager")
 def reports(request):
     from django.db.models import F
     from django.http import HttpResponse
@@ -341,3 +356,13 @@ def settings_page(request):
         messages.success(request, "Settings saved.")
         return redirect("settings_page")
     return render(request, "core/generic_form.html", {"form": form, "heading": "Pharmacy settings", "back_url": "dashboard"})
+
+
+from django.shortcuts import render
+
+def access_denied(request):
+    return render(
+        request,
+        "core/access_denied.html",
+        status=403
+    )

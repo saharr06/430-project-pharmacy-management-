@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}
+
+{% block title %}Access restricted{% endblock %}
+
+{% block content %}
+<section class="card access-denied">
+    <div class="access-denied-icon" aria-hidden="true">🔒</div>
+    <h2>This role has no access to this page.</h2>
+    <p>Your current account does not have permission to use this section. If you think you should have access, please contact the pharmacy manager.</p>
+    <a class="btn" href="{% url 'dashboard' %}">Back to dashboard</a>
+</section>
+<style>
+.access-denied { max-width: 650px; margin: 48px auto; padding: 36px; text-align: center; background: #fff; border: 1px solid #f0d7dc; border-radius: 16px; box-shadow: 0 8px 24px rgba(30, 50, 40, .06); }
+.access-denied-icon { font-size: 42px; margin-bottom: 12px; }
+.access-denied h2 { margin: 0 0 12px; color: #263b32; }
+.access-denied p { color: #68756e; line-height: 1.6; margin: 0 0 24px; }
+.access-denied .btn { display: inline-block; text-decoration: none; }
+</style>
+{% endblock %}
