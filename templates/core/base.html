@@ -7,7 +7,7 @@
 <a href="{% url 'location_finder' %}">Location finder</a>
 <a href="{% url 'notifications' %}">Reminders{% if stock_alert_count %} <span class="tag" aria-label="{{ stock_alert_count }} low-stock medications">{{ stock_alert_count }}</span>{% endif %}</a>{% endif %}
 <a href="{% url 'patients' %}">Patients</a>
-{% if role == "Manager" or role == "Pharmacist" %}<a href="{% url 'sales' %}">Sales &amp; Prescriptions</a>{% endif %}
+{% if role == "Manager" or role == "Receptionist" %}<a href="{% url 'sales' %}">Sales &amp; Prescriptions</a>{% endif %}
 <a href="{% url 'queue_page' %}">Queue</a>
 {% if role == "Manager" or role == "Pharmacist" %}<a href="{% url 'reports' %}">Reports</a>{% endif %}
 {% if role == "Manager" %}<a href="{% url 'settings_page' %}">Settings</a>{% endif %}

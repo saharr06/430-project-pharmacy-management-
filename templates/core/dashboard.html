@@ -8,7 +8,7 @@
   {% if role == "Manager" or role == "Pharmacist" %}<a class="feature-card" href="{% url 'notifications' %}"><span class="feature-icon">🔔</span><h2>Reminders</h2><p>Check low-stock, nearly expired, and expired medications.</p></a>{% endif %}
   {% if role == "Manager" or role == "Pharmacist" %}<a class="feature-card" href="{% url 'location_finder' %}"><span class="feature-icon">📍</span><h2>Location Finder</h2><p>Find where a medication is stored in the pharmacy.</p></a>{% endif %}
   <a class="feature-card" href="{% url 'patients' %}"><span class="feature-icon">👥</span><h2>Patient Records</h2><p>Manage patient profiles, allergies, and prescription histories.</p></a>
-  {% if role == "Manager" or role == "Pharmacist" %}<a class="feature-card" href="{% url 'sales' %}"><span class="feature-icon">🛒</span><h2>Sales &amp; Prescriptions</h2><p>Dispense unexpired stock and record patient purchases.</p></a>{% endif %}
+  {% if role == "Manager" or role == "Receptionist" %}<a class="feature-card" href="{% url 'sales' %}"><span class="feature-icon">🛒</span><h2>Sales &amp; Prescriptions</h2><p>Dispense unexpired stock and record patient purchases.</p></a>{% endif %}
   <a class="feature-card" href="{% url 'queue_page' %}"><span class="feature-icon">🎟️</span><h2>Pharmacy Queue</h2><p>Take a ticket, call the next customer, and display the number.</p></a>
   {% if role == "Manager" or role == "Pharmacist" %}<a class="feature-card" href="{% url 'reports' %}"><span class="feature-icon">📊</span><h2>Reports</h2><p>Review low stock and expiry alerts, and export a report.</p></a>{% endif %}
 </div>
