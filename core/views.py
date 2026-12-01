@@ -6,6 +6,8 @@ from django.utils import timezone
 from .forms import MedicationForm, MedicationPriceForm, StockEntryForm, PatientForm, AllergyForm, SettingForm
 from .models import Medication, StockEntry, Patient, Allergy, Sale, SaleLine, QueueTicket, PharmacySetting
 from .services.stock import low_stock_medications
+from .services.expiry import stock_breakdown
+from django.views.decorators.http import require_http_methods
 from .permissions import role_required
 
 @role_required("Manager", "Pharmacist", "Receptionist")
@@ -24,16 +26,13 @@ def dashboard(request):
 def medication_list(request):
     query = request.GET.get("q", "").strip()
 
-    medications = Medication.objects.all()
-
+    medications = Medication.objects.prefetch_related("stock_entries")
     if query:
-        today = timezone.localdate()
-
-        medications = medications.filter(
-            name__icontains=query,
-            quantity__gt=0,
-            expiry_date__gte=today
-        ).order_by("expiry_date")
+        # Inventory search must still show old/expired stock for management.
+        medications = medications.filter(name__icontains=query)
+    today = timezone.localdate()
+    warning_days = PharmacySetting.current().expiry_warning_days
+    medications = [stock_breakdown(m, today, warning_days) for m in medications]
 
     return render(
         request,
@@ -41,6 +40,7 @@ def medication_list(request):
         {
             "medications": medications,
             "query": query,
+            "warning_days": warning_days,
         }
     )
 
@@ -126,14 +126,18 @@ def notifications(request):
         "low": low_stock_medications().order_by("quantity", "name"),
         "near_entries": entries.filter(expiry_date__range=(today, today + timedelta(days=warning_days))).order_by("expiry_date"),
         "expired_entries": entries.filter(expiry_date__lt=today).order_by("expiry_date"),
-        "near_legacy": items.filter(stock_entries__isnull=True, expiry_date__range=(today, today + timedelta(days=warning_days))).distinct(),
-        "expired_legacy": items.filter(stock_entries__isnull=True, expiry_date__lt=today).distinct(),
+        "warning_days": warning_days,
+        "near_legacy": items.filter(quantity__gt=0, stock_entries__isnull=True, expiry_date__range=(today, today + timedelta(days=warning_days))).distinct(),
+        "expired_legacy": items.filter(quantity__gt=0, stock_entries__isnull=True, expiry_date__lt=today).distinct(),
     })
 
 @role_required("Manager", "Pharmacist")
 def location_finder(request):
     query = request.GET.get("q", "").strip()
     items = Medication.objects.filter(name__icontains=query) if query else Medication.objects.none()
+    today = timezone.localdate()
+    warning_days = PharmacySetting.current().expiry_warning_days
+    items = [stock_breakdown(m, today, warning_days) for m in items.prefetch_related("stock_entries")]
     return render(request, "core/location_finder.html", {"medications": items, "query": query})
 @role_required("Manager", "Pharmacist")
 def medication_add_stock(request, pk):
@@ -142,6 +146,10 @@ def medication_add_stock(request, pk):
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             medication = Medication.objects.select_for_update().get(pk=pk)
+            # Preserve pre-existing legacy stock before receiving a new entry.
+            if medication.quantity > 0 and not medication.stock_entries.exists():
+                StockEntry.objects.create(medication=medication, quantity=medication.quantity,
+                                          expiry_date=medication.expiry_date)
             StockEntry.objects.create(
                 medication=medication,
                 quantity=form.cleaned_data["quantity"],
@@ -156,20 +164,13 @@ def medication_add_stock(request, pk):
     return render(request, "core/add_stock.html", {"medication": medication, "form": form})
 @role_required("Manager", "Pharmacist")
 def medication_detail(request, pk):
-    medication = get_object_or_404(Medication, pk=pk)
-
-    recent_entries = StockEntry.objects.filter(
-        medication=medication
-    ).order_by("-received_at", "-id")[:3]
-
-    return render(
-        request,
-        "core/medication_detail.html",
-        {
-            "medication": medication,
-            "recent_entries": recent_entries,
-        }
-    )
+    medication = get_object_or_404(Medication.objects.prefetch_related("stock_entries"), pk=pk)
+    warning_days = PharmacySetting.current().expiry_warning_days
+    stock_breakdown(medication, timezone.localdate(), warning_days)
+    return render(request, "core/medication_detail.html", {
+        "medication": medication,
+        "warning_days": warning_days,
+    })
 
 from decimal import Decimal
 from django.db.models import Max, Q
@@ -201,6 +202,17 @@ def patient_edit(request, pk=None):
 def patient_detail(request, pk):
     patient = get_object_or_404(Patient, pk=pk)
     return render(request, "core/patient_detail.html", {"patient": patient, "allergies": patient.allergies.all(), "sales": patient.sales.prefetch_related("lines__medication")})
+
+@role_required("Manager", "Receptionist")
+@require_http_methods(["GET", "POST"])
+def patient_delete(request, pk):
+    patient = get_object_or_404(Patient, pk=pk)
+    if request.method == "POST":
+        # Existing FK rules remove allergies and retain sales with patient=NULL.
+        patient.delete()
+        messages.success(request, "Patient deleted successfully.")
+        return redirect("patients")
+    return render(request, "core/patient_confirm_delete.html", {"patient": patient})
 
 @role_required("Manager", "Receptionist")
 def allergy_edit(request, patient_pk, pk=None):
@@ -274,7 +286,9 @@ def sale_create(request):
                         break
                 medication.quantity = sum(e.quantity for e in StockEntry.objects.filter(medication=medication))
                 earliest = medication.stock_entries.order_by("expiry_date").first()
-                medication.expiry_date = earliest.expiry_date if earliest else None
+                if earliest:
+                    medication.expiry_date = earliest.expiry_date
+                # The expiry field is required; retain its last date if no stock remains.
                 medication.save(update_fields=["quantity", "expiry_date"])
                 sale.total = medication.price * quantity
                 sale.save(update_fields=["total"])

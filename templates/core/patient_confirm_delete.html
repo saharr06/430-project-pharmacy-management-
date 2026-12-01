@@ -1,0 +1,12 @@
+{% extends 'core/base.html' %}
+{% block title %}Delete patient{% endblock %}
+{% block content %}
+<section class="panel formpanel">
+  <h2>Delete {{ patient.full_name }} (ID {{ patient.pk }})?</h2>
+  <p>This permanently deletes the patient record and its allergies. Existing sales are retained, but will no longer be linked to this patient.</p>
+  <form method="post">{% csrf_token %}
+    <a class="btn secondary" href="{% url 'patient_detail' patient.pk %}">Cancel</a>
+    <button class="btn dangerbtn" type="submit">Confirm delete</button>
+  </form>
+</section>
+{% endblock %}

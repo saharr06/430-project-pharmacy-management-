@@ -181,3 +181,88 @@ class ExpandedFeaturesTests(TestCase):
         response = self.client.get(reverse("reports"), {"format": "csv"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/csv", response["Content-Type"])
+
+
+class PatientDeletionAndStockExpiryTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from .models import Patient, StockEntry
+        self.manager = User.objects.create_user(username="manager_test", password="test-password")
+        self.receptionist = User.objects.create_user(username="receptionist_test", password="test-password")
+        self.pharmacist = User.objects.create_user(username="pharmacist_test", password="test-password")
+        self.client.force_login(self.manager)
+        self.today = timezone.localdate()
+        self.patient = Patient.objects.create(full_name="Test Patient", phone="12345", date_of_birth="2000-01-01")
+        self.med = Medication.objects.create(name="Panadol", quantity=10, minimum_quantity=2,
+            price="5.00", expiry_date=self.today + timedelta(days=7), location="A1")
+        self.old = StockEntry.objects.create(medication=self.med, quantity=10, expiry_date=self.med.expiry_date)
+
+    def test_patient_delete_requires_confirmation_and_preserves_sales(self):
+        from .models import Patient, Allergy, Sale
+        Allergy.objects.create(patient=self.patient, substance="Aspirin", reaction="Rash", severity="mild")
+        sale = Sale.objects.create(patient=self.patient, pharmacist="Demo")
+        url = reverse("patient_delete", args=[self.patient.pk])
+        self.client.force_login(self.receptionist)
+        self.assertContains(self.client.get(reverse("patients")), url)
+        self.assertContains(self.client.get(url), "Confirm delete")
+        self.assertTrue(Patient.objects.filter(pk=self.patient.pk).exists())
+        self.assertRedirects(self.client.post(url), reverse("patients"))
+        self.assertFalse(Patient.objects.filter(pk=self.patient.pk).exists())
+        self.assertFalse(Allergy.objects.exists())
+        sale.refresh_from_db()
+        self.assertIsNone(sale.patient_id)
+
+    def test_pharmacist_cannot_delete_patient(self):
+        from .models import Patient
+        self.client.force_login(self.pharmacist)
+        self.assertEqual(self.client.post(reverse("patient_delete", args=[self.patient.pk])).status_code, 403)
+        self.assertTrue(Patient.objects.filter(pk=self.patient.pk).exists())
+
+    def test_restock_preserves_old_expiry_and_shows_both_statuses(self):
+        url = reverse("medication_add_stock", args=[self.med.pk])
+        self.assertRedirects(self.client.post(url, {"quantity": 30, "expiry_date": self.today + timedelta(days=90)}),
+                             reverse("medication_detail", args=[self.med.pk]))
+        self.old.refresh_from_db()
+        self.med.refresh_from_db()
+        self.assertEqual(self.old.expiry_date, self.today + timedelta(days=7))
+        self.assertEqual(self.med.quantity, 40)
+        response = self.client.get(reverse("medication_detail", args=[self.med.pk]))
+        self.assertContains(response, "Nearly Expired")
+        self.assertContains(response, "Not Near Expiry")
+        result = response.context["medication"]
+        self.assertEqual((result.near_quantity, result.good_quantity), (10, 30))
+        self.assertEqual(len(response.context["medication"].stock_rows), 2)
+
+    def test_expired_entry_does_not_hide_new_stock_in_search(self):
+        from .models import StockEntry
+        self.old.expiry_date = self.today - timedelta(days=1)
+        self.old.save()
+        self.med.expiry_date = self.old.expiry_date
+        self.med.quantity = 40
+        self.med.save()
+        StockEntry.objects.create(medication=self.med, quantity=30, expiry_date=self.today + timedelta(days=90))
+        response = self.client.get(reverse("medication_list"), {"q": "Panadol"})
+        self.assertContains(response, "Panadol")
+        result = response.context["medications"][0]
+        self.assertEqual((result.expired_quantity, result.available_quantity), (10, 30))
+
+    def test_warning_period_and_all_remaining_entries(self):
+        from .models import StockEntry, PharmacySetting
+        setting = PharmacySetting.current()
+        setting.expiry_warning_days = 3
+        setting.save()
+        for days in (0, 3, 4, 50):
+            StockEntry.objects.create(medication=self.med, quantity=1, expiry_date=self.today + timedelta(days=days))
+        self.med.quantity = 14
+        self.med.save()
+        response = self.client.get(reverse("medication_detail", args=[self.med.pk]))
+        rows = response.context["medication"].stock_rows
+        self.assertEqual(len(rows), 5)
+        self.assertEqual([row["status"] for row in rows], ["near", "near", "good", "good", "good"])
+
+    def test_sale_of_last_unit_keeps_required_expiry_date(self):
+        response = self.client.post(reverse("sale_create"), {"medication": self.med.pk, "quantity": 10, "pharmacist": "Demo"})
+        self.assertEqual(response.status_code, 302)
+        self.med.refresh_from_db()
+        self.assertEqual(self.med.quantity, 0)
+        self.assertFalse(self.med.stock_entries.exists())

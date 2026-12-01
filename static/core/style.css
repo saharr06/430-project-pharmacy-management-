@@ -4,3 +4,11 @@
 .map-scroller{overflow-x:auto;padding:14px;background:#eaf6f1;border-radius:14px}.pharmacy-map{display:grid;grid-template-columns:repeat(13,48px);grid-auto-rows:48px;gap:4px;width:max-content;margin:auto}.map-cell{display:flex;align-items:center;justify-content:center;background:#fff;border-radius:5px;font-size:11px;font-weight:700;color:#245447}.map-wall{background:#c9dfd7}.map-shelf{background:#7dcdb3;cursor:pointer}.map-shelf:hover,.map-shelf:focus{outline:3px solid #277b9b}.map-counter{background:#32a47f;color:white;font-size:9px}.map-route{background:#69bce5;color:#134e70;font-size:25px}.map-destination{background:#f8ce67!important;color:#503d0d;outline:3px solid #bf8c1a}.map-legend{display:flex;flex-wrap:wrap;gap:18px;margin:16px 0;font-size:13px}.map-choice{border:1px solid #b8e3d1;text-align:left;cursor:pointer;color:inherit;font:inherit}.map-choice:hover{outline:2px solid #38a584}#route-status{font-weight:700;color:#246f59}
 
 select{padding:12px;border:1px solid #c6e0d5;border-radius:8px;width:100%;font:inherit;background:white}button{cursor:pointer} @media print{.sidebar,.btn,form,header{display:none!important}main{margin:0;width:100%}}
+
+
+.status-badge{display:inline-block;padding:5px 9px;margin:2px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.status-good{background:#dcfce7;color:#166534}.status-low{background:#fef3c7;color:#92400e}
+.status-out{background:#fee2e2;color:#991b1b}.status-near{background:#ffedd5;color:#9a3412}
+.status-expired{background:#f3e8ff;color:#6b21a8}
+
+.stock-row{padding:6px 0;border-bottom:1px solid #edf3ef;white-space:nowrap}.stock-row:last-child{border-bottom:0}.stock-totals{font-size:12px;line-height:1.6;margin-top:5px}.delete-link{color:#a33d38!important}
