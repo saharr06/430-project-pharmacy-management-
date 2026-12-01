@@ -76,10 +76,20 @@ class StockEntryForm(forms.Form):
 
         return expiry_date
 
+def latest_eligible_birth_date(today):
+    """Return the latest birth date for a patient aged at least 16."""
+    try:
+        return today.replace(year=today.year - 16)
+    except ValueError:
+        # Handle February 29 when the target year is not a leap year.
+        return today.replace(year=today.year - 16, day=28)
+
+
 class PatientForm(forms.ModelForm):
     class Meta:
         model = Patient
         fields = ["full_name", "phone", "date_of_birth"]
+        labels = {"date_of_birth": "Date of birth (minimum age: 16)"}
         widgets = {
             "date_of_birth": forms.DateInput(
                 attrs={"type": "date"}
@@ -89,15 +99,21 @@ class PatientForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["date_of_birth"].widget.attrs["max"] = (
-            timezone.localdate().isoformat()
+            latest_eligible_birth_date(timezone.localdate()).isoformat()
         )
 
     def clean_date_of_birth(self):
         dob = self.cleaned_data["date_of_birth"]
+        today = timezone.localdate()
 
-        if dob > timezone.localdate():
+        if dob > today:
             raise forms.ValidationError(
                 "Date of birth cannot be in the future."
+            )
+
+        if dob > latest_eligible_birth_date(today):
+            raise forms.ValidationError(
+                "Patient must be at least 16 years old."
             )
 
         return dob

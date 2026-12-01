@@ -266,3 +266,51 @@ class PatientDeletionAndStockExpiryTests(TestCase):
         self.med.refresh_from_db()
         self.assertEqual(self.med.quantity, 0)
         self.assertFalse(self.med.stock_entries.exists())
+
+
+class PatientMinimumAgeTests(TestCase):
+    def setUp(self):
+        from datetime import date
+        from unittest.mock import patch
+        self.today = date(2026, 12, 1)
+        patcher = patch("core.forms.timezone.localdate", return_value=self.today)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def make_form(self, dob, instance=None):
+        from .forms import PatientForm
+        return PatientForm(data={"full_name": "Test Patient", "phone": "12345678",
+                                 "date_of_birth": dob}, instance=instance)
+
+    def test_exactly_sixteen_is_allowed(self):
+        self.assertTrue(self.make_form("2010-12-01").is_valid())
+
+    def test_older_than_sixteen_is_allowed(self):
+        self.assertTrue(self.make_form("2000-01-01").is_valid())
+
+    def test_one_day_under_sixteen_is_rejected(self):
+        form = self.make_form("2010-12-02")
+        self.assertFalse(form.is_valid())
+        self.assertIn("Patient must be at least 16 years old.", form.errors["date_of_birth"])
+
+    def test_future_birth_date_is_rejected(self):
+        form = self.make_form("2026-12-02")
+        self.assertFalse(form.is_valid())
+        self.assertIn("Date of birth cannot be in the future.", form.errors["date_of_birth"])
+
+    def test_date_picker_uses_age_cutoff(self):
+        from .forms import PatientForm
+        self.assertEqual(PatientForm().fields["date_of_birth"].widget.attrs["max"], "2010-12-01")
+
+    def test_edit_rejects_underage_birth_date(self):
+        from .models import Patient
+        patient = Patient.objects.create(full_name="Test Patient", phone="12345678", date_of_birth="2000-01-01")
+        form = self.make_form("2015-01-01", instance=patient)
+        self.assertFalse(form.is_valid())
+        patient.refresh_from_db()
+        self.assertEqual(patient.date_of_birth.isoformat(), "2000-01-01")
+
+    def test_leap_day_cutoff(self):
+        from datetime import date
+        from .forms import latest_eligible_birth_date
+        self.assertEqual(latest_eligible_birth_date(date(2116, 2, 29)), date(2100, 2, 28))
