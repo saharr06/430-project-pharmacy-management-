@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedCare Receipt #{{ sale.pk }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #edf3f1; color: #172c26; font: 15px/1.5 system-ui, sans-serif; }
+    .toolbar { max-width: 680px; margin: 28px auto 12px; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+    .button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 1px solid #17634e; cursor: pointer; color: #17634e; background: white; text-decoration: none; }
+    .print-button { background: #17634e; color: white; }
+    .receipt { max-width: 648px; margin: 0 auto 32px; padding: 32px; background: white; border: 1px solid #cfded8; border-radius: 12px; box-shadow: 0 6px 24px #17392a12; }
+    .heading { text-align: center; border-bottom: 1px dashed #aabbb4; padding-bottom: 16px; }
+    h1 { margin: 0; font-size: 32px; letter-spacing: -.8px; }
+    .heading p, .thanks { margin: 4px 0; color: #536760; }
+    .meta { margin: 18px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
+    .meta div { overflow-wrap: anywhere; }
+    .meta span { display: block; font-size: 12px; color: #536760; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: 10px 4px; border-bottom: 1px solid #d9e2dd; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+    th { font-size: 12px; }
+    th:first-child, td:first-child { text-align: left; width: 40%; }
+    th:nth-child(2) { width: 14%; }
+    .total { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 16px 0; font-size: 22px; font-weight: 700; border-bottom: 1px dashed #aabbb4; }
+    .total span:last-child { text-align: right; overflow-wrap: anywhere; }
+    .thanks { text-align: center; margin-top: 18px; font-size: 13px; }
+    @media screen and (max-width: 680px) { .receipt { margin: 0 12px 24px; padding: 20px 12px; } th, td { font-size: 12px; } }
+    @media print {
+      @page { margin: 12mm; }
+      body { background: white; color: black; font-size: 12px; }
+      .toolbar { display: none !important; }
+      .receipt { max-width: none; margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none; }
+      .heading p, .meta span, .thanks { color: black; }
+      tr, .total, .meta { break-inside: avoid; }
+      thead { display: table-header-group; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toolbar" aria-label="Receipt actions">
+    <a class="button" href="{% url 'sale_detail' sale.pk %}">Back to sale</a>
+    <button class="button print-button" type="button" onclick="window.print()">Print Receipt</button>
+  </nav>
+  <main class="receipt">
+    <header class="heading">
+      <h1>MedCare</h1>
+      <p>Pharmacy Sales Receipt</p>
+    </header>
+    <div class="meta">
+      <div><span>Receipt number</span><strong>#{{ sale.pk }}</strong></div>
+      <div><span>Date and time</span>{{ sale.created_at|date:"d M Y, H:i" }}</div>
+      <div><span>Dispensing pharmacist</span>{{ sale.pharmacist }}</div>
+    </div>
+    <table aria-label="Purchased medications">
+      <thead><tr><th scope="col">Medication</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total price</th></tr></thead>
+      <tbody>
+      {% for item in items %}
+        <tr><td>{{ item.name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit_price|floatformat:2 }}</td><td>{{ item.total|floatformat:2 }}</td></tr>
+      {% empty %}
+        <tr><td colspan="4">No medication lines recorded.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="total"><span>Grand total</span><span>{{ sale.total|floatformat:2 }}</span></div>
+    <p class="thanks">Thank you for choosing MedCare.</p>
+  </main>
+</body>
+</html>

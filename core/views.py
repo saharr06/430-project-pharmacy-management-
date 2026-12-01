@@ -303,6 +303,29 @@ def sale_detail(request, pk):
     sale = get_object_or_404(Sale.objects.select_related("patient").prefetch_related("lines__medication"), pk=pk)
     return render(request, "core/sale_detail.html", {"sale": sale})
 
+@role_required("Manager", "Receptionist")
+@require_http_methods(["GET", "HEAD"])
+def sale_receipt(request, pk):
+    sale = get_object_or_404(
+        Sale.objects.prefetch_related("lines__medication"), pk=pk
+    )
+    # Combine FEFO allocations of the same medication at the same saved price.
+    items = {}
+    for line in sale.lines.all():
+        key = (line.medication_id, line.unit_price)
+        if key not in items:
+            items[key] = {
+                "name": line.medication.name,
+                "quantity": 0,
+                "unit_price": line.unit_price,
+                "total": 0,
+            }
+        items[key]["quantity"] += line.quantity
+        items[key]["total"] += line.line_total
+    return render(request, "core/sale_receipt.html", {
+        "sale": sale, "items": list(items.values()),
+    })
+
 @role_required("Manager", "Pharmacist", "Receptionist")
 def queue_page(request):
     return render(request, "core/queue.html", {"tickets": QueueTicket.objects.order_by("-number")[:40], "current": QueueTicket.objects.filter(status="called").order_by("-number").first()})
