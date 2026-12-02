@@ -245,52 +245,70 @@ def sale_create(request):
     meds = Medication.objects.order_by("name")
     if request.method == "POST":
         try:
-            med_id = int(request.POST.get("medication", ""))
-            quantity = int(request.POST.get("quantity", ""))
-            if quantity < 1:
-                raise ValueError("Quantity must be at least 1.")
             pharmacist = request.POST.get("pharmacist", "").strip()
             if not pharmacist:
                 raise ValueError("Enter the dispensing pharmacist's name.")
             patient_id = request.POST.get("patient")
             patient = get_object_or_404(Patient, pk=patient_id) if patient_id else None
+
+            # Each row of the form sends one "medication" and one "quantity".
+            # The same medication on two rows is combined into one request.
+            requested = {}
+            for med_value, qty_value in zip(request.POST.getlist("medication"), request.POST.getlist("quantity")):
+                med_value, qty_value = med_value.strip(), qty_value.strip()
+                if not med_value and not qty_value:
+                    continue
+                try:
+                    med_id = int(med_value)
+                    quantity = int(qty_value)
+                except ValueError:
+                    raise ValueError("Choose a medication and enter a whole-number quantity on every row.")
+                if quantity < 1:
+                    raise ValueError("Quantity must be at least 1.")
+                requested[med_id] = requested.get(med_id, 0) + quantity
+            if not requested:
+                raise ValueError("Add at least one medication to the sale.")
+
+            allergy_terms = [a.substance.lower().strip() for a in patient.allergies.all()] if patient else []
+            today = timezone.localdate()
             with transaction.atomic():
-                medication = get_object_or_404(Medication.objects.select_for_update(), pk=med_id)
-                today = timezone.localdate()
-                # Lock and allocate earliest-expiring usable stock first (FEFO).
-                entries = list(StockEntry.objects.select_for_update().filter(
-                    medication=medication, quantity__gt=0, expiry_date__gte=today
-                ).order_by("expiry_date", "id"))
-                available = sum(e.quantity for e in entries)
-                if available < quantity:
-                    raise ValueError(f"Only {available} unexpired units are available.")
-                if patient:
-                    terms = [a.substance.lower().strip() for a in patient.allergies.all()]
-                    if any(term and term in medication.name.lower() for term in terms):
-                        raise ValueError("Potential patient allergy detected. Sale blocked; review allergy record.")
+                # If any medication fails a check, the whole sale is cancelled.
                 sale = Sale.objects.create(patient=patient, pharmacist=pharmacist)
-                remaining = quantity
-                for entry in entries:
-                    take = min(remaining, entry.quantity)
-                    if take == 0:
-                        continue
-                    SaleLine.objects.create(sale=sale, medication=medication, quantity=take,
-                                            unit_price=medication.price, expiry_date=entry.expiry_date)
-                    entry.quantity -= take
-                    if entry.quantity:
-                        entry.save(update_fields=["quantity"])
-                    else:
-                        entry.delete()
-                    remaining -= take
-                    if not remaining:
-                        break
-                medication.quantity = sum(e.quantity for e in StockEntry.objects.filter(medication=medication))
-                earliest = medication.stock_entries.order_by("expiry_date").first()
-                if earliest:
-                    medication.expiry_date = earliest.expiry_date
-                # The expiry field is required; retain its last date if no stock remains.
-                medication.save(update_fields=["quantity", "expiry_date"])
-                sale.total = medication.price * quantity
+                total = Decimal("0")
+                for med_id, quantity in requested.items():
+                    medication = get_object_or_404(Medication.objects.select_for_update(), pk=med_id)
+                    # Lock and allocate earliest-expiring usable stock first (FEFO).
+                    entries = list(StockEntry.objects.select_for_update().filter(
+                        medication=medication, quantity__gt=0, expiry_date__gte=today
+                    ).order_by("expiry_date", "id"))
+                    available = sum(e.quantity for e in entries)
+                    if available < quantity:
+                        raise ValueError(f"Only {available} unexpired units of {medication.name} are available.")
+                    if any(term and term in medication.name.lower() for term in allergy_terms):
+                        raise ValueError(f"Potential patient allergy detected for {medication.name}. Sale blocked; review allergy record.")
+                    remaining = quantity
+                    for entry in entries:
+                        take = min(remaining, entry.quantity)
+                        if take == 0:
+                            continue
+                        SaleLine.objects.create(sale=sale, medication=medication, quantity=take,
+                                                unit_price=medication.price, expiry_date=entry.expiry_date)
+                        entry.quantity -= take
+                        if entry.quantity:
+                            entry.save(update_fields=["quantity"])
+                        else:
+                            entry.delete()
+                        remaining -= take
+                        if not remaining:
+                            break
+                    medication.quantity = sum(e.quantity for e in StockEntry.objects.filter(medication=medication))
+                    earliest = medication.stock_entries.order_by("expiry_date").first()
+                    if earliest:
+                        medication.expiry_date = earliest.expiry_date
+                    # The expiry field is required; retain its last date if no stock remains.
+                    medication.save(update_fields=["quantity", "expiry_date"])
+                    total += medication.price * quantity
+                sale.total = total
                 sale.save(update_fields=["total"])
             messages.success(request, f"Sale #{sale.pk} completed. Total: {sale.total}")
             return redirect("sale_detail", pk=sale.pk)

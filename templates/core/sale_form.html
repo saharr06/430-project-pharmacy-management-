@@ -1,5 +1,96 @@
 {% extends 'core/base.html' %}
 {% block title %}New Sale{% endblock %}
 {% block content %}
-<section class="panel formpanel"><p class="subtitle">Sales use earliest-expiring, unexpired stock first. Check allergies manually before confirming: automatic checks only match recorded allergy names against medication names.</p><form method="post">{% csrf_token %}<div class="field"><label for="patient">Patient (optional)</label><select id="patient" name="patient"><option value="">Walk-in customer</option>{% for patient in patients %}<option value="{{ patient.pk }}">{{ patient.full_name }} (ID {{ patient.pk }})</option>{% endfor %}</select></div><div class="field"><label for="medication">Medication</label><select id="medication" name="medication" required>{% for med in medications %}<option value="{{ med.pk }}">{{ med.name }} — {{ med.price }} per unit ({{ med.quantity }} total)</option>{% endfor %}</select></div><div class="field"><label for="quantity">Quantity sold</label><input type="number" id="quantity" name="quantity" min="1" required></div><div class="field"><label for="pharmacist">Dispensing pharmacist</label><input id="pharmacist" name="pharmacist" required maxlength="120"></div><button class="btn" type="submit">Complete sale</button></form></section>
+<section class="panel formpanel">
+  <p class="subtitle">Sales use earliest-expiring, unexpired stock first. Check allergies manually before confirming: automatic checks only match recorded allergy names against medication names.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="field">
+      <label for="patient">Patient (optional)</label>
+      <select id="patient" name="patient">
+        <option value="">Walk-in customer</option>
+        {% for patient in patients %}<option value="{{ patient.pk }}">{{ patient.full_name }} (ID {{ patient.pk }})</option>{% endfor %}
+      </select>
+    </div>
+
+    <h2>Medications</h2>
+    <div id="sale-lines">
+      <div class="sale-line">
+        <div class="field">
+          <label>Medication</label>
+          <select name="medication" required>
+            <option value="">Choose a medication</option>
+            {% for med in medications %}<option value="{{ med.pk }}" data-price="{{ med.price }}">{{ med.name }} — {{ med.price }} per unit ({{ med.quantity }} in stock)</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Quantity</label>
+          <input type="number" name="quantity" min="1" required>
+        </div>
+        <div class="line-total">Line total: <strong>0.00</strong></div>
+        <button type="button" class="btn secondary remove-line">Remove</button>
+      </div>
+    </div>
+    <button type="button" class="btn secondary" id="add-line">+ Add another medication</button>
+    <p class="sale-total">Sale total: <strong id="sale-total">0.00</strong></p>
+
+    <div class="field">
+      <label for="pharmacist">Dispensing pharmacist</label>
+      <input id="pharmacist" name="pharmacist" required maxlength="120">
+    </div>
+    <button class="btn" type="submit">Complete sale</button>
+  </form>
+</section>
+
+<style>
+.sale-line{display:grid;grid-template-columns:2fr 1fr auto auto;gap:12px;align-items:end;padding:12px 0;border-bottom:1px solid #e2e8f0}
+.sale-line .field{margin:0}
+.line-total{padding-bottom:10px;white-space:nowrap}
+.sale-total{font-size:18px;margin:16px 0}
+#add-line{margin-top:12px}
+@media (max-width:700px){.sale-line{grid-template-columns:1fr}}
+</style>
+
+<script>
+(function () {
+  var lines = document.getElementById("sale-lines");
+  var template = lines.querySelector(".sale-line").cloneNode(true);
+
+  function updateTotals() {
+    var total = 0;
+    lines.querySelectorAll(".sale-line").forEach(function (line) {
+      var option = line.querySelector("select").selectedOptions[0];
+      var price = option ? parseFloat(option.dataset.price || "0") : 0;
+      var qty = parseInt(line.querySelector("input").value || "0", 10);
+      var lineTotal = price * (qty > 0 ? qty : 0);
+      line.querySelector(".line-total strong").textContent = lineTotal.toFixed(2);
+      total += lineTotal;
+    });
+    document.getElementById("sale-total").textContent = total.toFixed(2);
+    var rows = lines.querySelectorAll(".sale-line");
+    rows.forEach(function (line) {
+      line.querySelector(".remove-line").disabled = rows.length === 1;
+    });
+  }
+
+  document.getElementById("add-line").addEventListener("click", function () {
+    var line = template.cloneNode(true);
+    line.querySelector("select").value = "";
+    line.querySelector("input").value = "";
+    lines.appendChild(line);
+    updateTotals();
+  });
+
+  lines.addEventListener("click", function (event) {
+    if (event.target.classList.contains("remove-line")) {
+      event.target.closest(".sale-line").remove();
+      updateTotals();
+    }
+  });
+
+  lines.addEventListener("input", updateTotals);
+  lines.addEventListener("change", updateTotals);
+  updateTotals();
+})();
+</script>
 {% endblock %}
