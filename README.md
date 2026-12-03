@@ -1,74 +1,78 @@
-# FINAL FIXED SPRINT 1 — EECE430
+# Pharmacy Management System - EECE 430
 
-# Pharmacy Management System
+For our EECE 430 project, we developed a web application to help manage the daily work of a pharmacy, including medication inventory, patient records, sales and customer queues.
 
-A small Django web app for managing a pharmacy's medication inventory. Built for EECE430.
+## Requirements
 
-## What it does
+- Python (we used Python 3.14)
+- Django (installed using requirements.txt)
+- A web browser
 
-- Add, edit, delete and search medications
-- Track quantity, minimum quantity, price, expiry date and shelf location
-- Flag medications that are low on stock, close to expiring, or already expired
-- Dashboard with totals and a short overview
-- Notifications page that lists the three kinds of alerts
-- Location finder: search a medication and see the walking route from the counter to its shelf on a floor map
+We used SQLite for the database, so there is no need to install a separate database server.
 
-## Rules used
+## How to run the project
 
-- **Low stock:** quantity is equal to or below the minimum quantity
-- **Near expiry:** expires within the next 14 days
-- **Expired:** expiry date is before today
+1. Extract the ZIP file and open the project folder in VS Code or in a terminal. Make sure you are in the folder containing `manage.py`.
 
-## How to run
+2. Create and activate a virtual environment (Windows PowerShell):
 
-You need Python 3 installed. On Windows (PowerShell):
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
+   For Mac/Linux, use `python3 -m venv .venv` and `source .venv/bin/activate` instead.
+
+3. Install the requirements:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Set up the database and create the manager account:
+
+   ```bash
+   python manage.py migrate
+   python manage.py createsuperuser --username manager
+   ```
+
+   Choose a password when asked.
+
+5. Run the server:
+
+   ```bash
+   python manage.py runserver
+   ```
+
+6. Open http://127.0.0.1:8000/ in your browser. Select Manager and enter the password you created.
+
+## User accounts
+
+The website has three roles: Manager, Pharmacist and Receptionist.
+
+To create the other two accounts, go to http://127.0.0.1:8000/admin/ and log in using the manager account. Under Users, add two users with the usernames `pharmacist` and `receptionist` and set a password for each. They do not need superuser permissions.
+
+You can then log out and select the role you want to use on the main login page.
+
+## Main features
+
+- Medication management, stock history and expiry reminders.
+- Location finder to locate medications on the pharmacy shelves.
+- Patient records, allergies and purchase history. Patients must be at least 16 years old.
+- Sales with automatic stock updates and printable receipts.
+- Customer queue management.
+- Different permissions depending on the user's role.
+
+The Manager has access to all features. The Pharmacist mainly handles medications and stock, while the Receptionist handles patients, sales and the queue.
+
+The database starts empty, so add some medications before testing the sales and location finder features. Use shelf locations such as A1 or B2 and a future expiry date.
+
+## Testing
+
+To run the Django tests:
+
+```bash
+python manage.py test
 ```
 
-On Command Prompt, activate with `.venv\Scripts\activate.bat` instead.
-On Mac/Linux, use `python3 -m venv .venv` and `source .venv/bin/activate`.
-
-Then open http://127.0.0.1:8000/ and add medications from the Medications page.
-
-The database (`db.sqlite3`) is created when you run `migrate`. It is not stored in Git, so every new copy of the project starts empty.
-
-## Location finder
-
-Each medication has a location field. To show up on the map, the location must be one of the shelf codes **A1 to A8** or **B1 to B8**. Selecting a result draws the shortest path from the counter to that shelf. You can also click a shelf directly on the map.
-
-The floor plan is only a sample layout. To match a real pharmacy, edit the `layout`, `shelves` and `start` values at the top of `static/core/finder.js`. The route is calculated in the browser with breadth-first search and goes around the shelves.
-
-## Project structure
-
-```
-pharmacy_project/     project settings and main urls
-core/
-    models.py         Medication model
-    forms.py          medication form and price validation
-    views.py          dashboard, list, add/edit/delete, notifications, finder
-    urls.py           page routes
-    admin.py          Django admin setup
-    services/
-        stock.py      low-stock rule
-        expiry.py     expired / near-expiry / days remaining
-        search.py     medication search by name
-    migrations/       database migrations
-    tests.py          automated tests
-templates/core/       HTML pages
-static/core/
-    style.css         styling
-    finder.js         floor map and route finding
-```
-
-## Not included
-
-- Login and user roles (anyone who can open the site can edit the data)
-- Logging
-- Automatic database backups
-
+To stop the server, press Ctrl+C in the terminal.
